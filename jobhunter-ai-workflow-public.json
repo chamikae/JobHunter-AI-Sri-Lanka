@@ -1,0 +1,514 @@
+{
+  "name": "JobHunter AI – Daily Job Collector",
+  "nodes": [
+    {
+      "parameters": {
+        "rule": {
+          "interval": [
+            {
+              "triggerAtHour": 8
+            }
+          ]
+        }
+      },
+      "type": "n8n-nodes-base.scheduleTrigger",
+      "typeVersion": 1.4,
+      "position": [
+        0,
+        0
+      ],
+      "id": "05483163-04ec-4142-97ea-b7fc9f422036",
+      "name": "Schedule Trigger"
+    },
+    {
+      "parameters": {
+        "jsCode": "\nconst baseRoles = [\n  \"Web Developer\",\n  \"Full Stack Developer\",\n  \"Software Engineer\",\n  \"WordPress Developer\",\n  \"Frontend Developer\",\n  \"Backend Developer\",\n  \"React Developer\",\n  \"Node.js Developer\",\n  \"Next.js Developer\",\n  \"JavaScript Developer\",\n  \"PHP Developer\",\n  \"Python Developer\",\n  \"Laravel Developer\",\n  \"UI Developer\",\n  \"UI/UX Developer\",\n  \"Web Application Developer\",\n  \"Software Developer\",\n  \"Junior Software Engineer\",\n  \"Application Developer\"\n];\n\nconst locations = [\n  \"Sri Lanka\",\n  \"Remote Worldwide\"\n];\n\n// Generate standard, Associate and Trainee job titles\nconst jobTitles = baseRoles.flatMap(role => [\n  role,\n  `Associate ${role}`,\n  `Trainee ${role}`\n]);\n\n// Remove duplicate job titles\nconst uniqueJobTitles = [...new Set(jobTitles)];\n\nreturn uniqueJobTitles.flatMap(role =>\n  locations.map(location => ({\n    json: {\n      role,\n      location,\n      searchQuery: `${role} ${location}`,\n      dateCollected: new Date().toISOString()\n    }\n  }))\n);\n"
+      },
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        224,
+        160
+      ],
+      "id": "24d51db2-d822-4eb7-9ec8-f9e07b6ecde2",
+      "name": "Code in JavaScript"
+    },
+    {
+      "parameters": {
+        "url": "https://itpro.lk/rss/web-development/",
+        "options": {}
+      },
+      "type": "n8n-nodes-base.rssFeedRead",
+      "typeVersion": 1.2,
+      "position": [
+        224,
+        0
+      ],
+      "id": "5936fcce-460f-439d-8758-15943b5cbf33",
+      "name": "RSS Read"
+    },
+    {
+      "parameters": {
+        "jsCode": "\nconst jobs = $input.all();\n\nfunction cleanHTML(html) {\n  return String(html || \"\")\n    .replace(/<script[\\s\\S]*?<\\/script>/gi, \" \")\n    .replace(/<style[\\s\\S]*?<\\/style>/gi, \" \")\n    .replace(/<[^>]*>/g, \" \")\n    .replace(/&nbsp;/gi, \" \")\n    .replace(/&amp;/gi, \"&\")\n    .replace(/&lt;/gi, \"<\")\n    .replace(/&gt;/gi, \">\")\n    .replace(/&quot;/gi, '\"')\n    .replace(/&#39;/gi, \"'\")\n    .replace(/\\s+/g, \" \")\n    .trim();\n}\n\nreturn jobs.map(item => {\n  const data = item.json;\n\n  const rawDescription =\n    data[\"content:encoded\"] ||\n    data.content ||\n    data.contentSnippet ||\n    data.summary ||\n    \"\";\n\n  return {\n    json: {\n      jobTitle: data.title || \"\",\n      company: data.creator || data[\"dc:creator\"] || \"\",\n      jobUrl: data.link || data.guid || \"\",\n      source: \"ITPro.lk\",\n      publishedDate: data.isoDate || data.pubDate || \"\",\n      description: cleanHTML(rawDescription),\n      collectedAt: new Date().toISOString()\n    }\n  };\n});\n"
+      },
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        448,
+        0
+      ],
+      "id": "70e0fae6-b85d-4b9b-86eb-615dfce9d538",
+      "name": "Code in JavaScript1"
+    },
+    {
+      "parameters": {
+        "jsCode": "\nconst jobs = $input.all();\n\nconst rolePatterns = [\n  /web[\\s-]?(developer|development)/i,\n  /full[\\s-]?stack/i,\n  /software[\\s-]?(engineer|developer)/i,\n  /wordpress/i,\n  /frontend/i,\n  /front[\\s-]?end/i,\n  /backend/i,\n  /back[\\s-]?end/i,\n  /react(\\.js)?/i,\n  /next\\.?js/i,\n  /node\\.?js/i,\n  /php developer/i,\n  /javascript developer/i,\n  /application developer/i\n];\n\nconst seniorityPatterns = [\n  /associate/i,\n  /trainee/i,\n  /intern(ship)?/i,\n  /junior/i,\n  /entry[\\s-]?level/i,\n  /graduate/i\n];\n\nreturn jobs\n  .map(item => {\n    const job = item.json;\n\n    const title = job.jobTitle || \"\";\n    const description = job.description || \"\";\n\n    const searchableText = `${title} ${description}`;\n\n    const matchedRoles = rolePatterns\n      .filter(pattern => pattern.test(searchableText))\n      .map(pattern => pattern.source);\n\n    const seniorityMatches = seniorityPatterns\n      .filter(pattern => pattern.test(searchableText))\n      .map(pattern => pattern.source);\n\n    return {\n      json: {\n        ...job,\n        matchedRoles,\n        seniorityMatches,\n        isRelevant: matchedRoles.length > 0\n      }\n    };\n  })\n  .filter(item => item.json.isRelevant);\n"
+      },
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        672,
+        0
+      ],
+      "id": "ad87b20d-ed2d-4278-9157-a71e94896841",
+      "name": "Filter Relevant Jobs"
+    },
+    {
+      "parameters": {
+        "jsCode": "\nconst jobs = $input.all();\nconst seen = new Set();\n\nreturn jobs.filter(item => {\n  const job = item.json;\n\n  const url = (job.jobUrl || \"\")\n    .trim()\n    .toLowerCase()\n    .replace(/\\/$/, \"\")\n    .split(\"?\")[0];\n\n  const title = (job.jobTitle || \"\")\n    .trim()\n    .toLowerCase()\n    .replace(/\\s+/g, \" \");\n\n  const company = (job.company || \"\")\n    .trim()\n    .toLowerCase();\n\n  const key = url || `${title}|${company}`;\n\n  if (!key || seen.has(key)) {\n    return false;\n  }\n\n  seen.add(key);\n  return true;\n});\n"
+      },
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        896,
+        0
+      ],
+      "id": "159ab2fe-098f-4a83-80da-0f468de9bbb5",
+      "name": "Remove Duplicate Jobs"
+    },
+    {
+      "parameters": {
+        "operation": "appendOrUpdate",
+        "documentId": {
+          "__rl": true,
+          "value": "YOUR_GOOGLE_SHEET_ID",
+          "mode": "list",
+          "cachedResultName": "Select your Google Sheet after import"
+        },
+        "sheetName": {
+          "__rl": true,
+          "value": "gid=0",
+          "mode": "list",
+          "cachedResultName": "Select your sheet after import"
+        },
+        "columns": {
+          "mappingMode": "defineBelow",
+          "value": {
+            "Job ID": "={{ $json.jobUrl }}",
+            "Job Title": "={{ $json.jobTitle }}",
+            "Company": "={{ $json.company }}",
+            "Source": "={{ $json.source }}",
+            "Job URL": "={{ $json.jobUrl }}",
+            "Location": "={{ ($json.description.match(/Location:\\s*(.*?)(?:\\s+Job Type:|$)/i) || [,'Not specified'])[1].trim() }}",
+            "Published Date": "={{ $json.publishedDate }}",
+            "Description": "={{ $json.description }}",
+            "Date Collected": "={{ $json.collectedAt }}",
+            "Matched Roles": "={{ ($json.matchedRoles || []).join(', ') }}",
+            "Seniority": "={{ ($json.seniorityMatches || []).join(', ') }}",
+            "Application Status": "Not Applied",
+            "AI Match Score": "={{ $json.matchScore ?? 0 }}",
+            "Match Score": "={{ $json.matchScore }}",
+            "Matched Skills": "={{ ($json.matchedSkills || []).join(', ') }}",
+            "Match Category": "={{ $json.matchCategory }}"
+          },
+          "matchingColumns": [
+            "Job ID"
+          ],
+          "schema": [
+            {
+              "id": "Job ID",
+              "displayName": "Job ID",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": false
+            },
+            {
+              "id": "Job Title",
+              "displayName": "Job Title",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": false
+            },
+            {
+              "id": "Company",
+              "displayName": "Company",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": false
+            },
+            {
+              "id": "Source",
+              "displayName": "Source",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": false
+            },
+            {
+              "id": "Job URL",
+              "displayName": "Job URL",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": false
+            },
+            {
+              "id": "Location",
+              "displayName": "Location",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": false
+            },
+            {
+              "id": "Published Date",
+              "displayName": "Published Date",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": false
+            },
+            {
+              "id": "Description",
+              "displayName": "Description",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": false
+            },
+            {
+              "id": "Matched Roles",
+              "displayName": "Matched Roles",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": false
+            },
+            {
+              "id": "Seniority",
+              "displayName": "Seniority",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": false
+            },
+            {
+              "id": "AI Match Score",
+              "displayName": "AI Match Score",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": false
+            },
+            {
+              "id": "Application Status",
+              "displayName": "Application Status",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": false
+            },
+            {
+              "id": "Date Collected",
+              "displayName": "Date Collected",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": false
+            },
+            {
+              "id": "Match Score",
+              "displayName": "Match Score",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": false
+            },
+            {
+              "id": "Match Category",
+              "displayName": "Match Category",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": false
+            },
+            {
+              "id": "Matched Skills",
+              "displayName": "Matched Skills",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": false
+            }
+          ],
+          "attemptToConvertTypes": false,
+          "convertFieldsToString": false
+        },
+        "options": {}
+      },
+      "type": "n8n-nodes-base.googleSheets",
+      "typeVersion": 4.7,
+      "position": [
+        1568,
+        0
+      ],
+      "id": "16ff040e-0258-458c-bb3a-f697dcbab9d0",
+      "name": "Append or update row in sheet",
+      "credentials": {
+        "googleSheetsOAuth2Api": {
+          "name": "Google Sheets account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "jsCode": "\nconst jobs = $input.all().map(item => item.json);\n\nconst escapeHtml = (value = '') =>\n  String(value).replace(/[&<>\"']/g, char => ({\n    '&': '&amp;',\n    '<': '&lt;',\n    '>': '&gt;',\n    '\"': '&quot;',\n    \"'\": '&#39;'\n  })[char]);\n\nconst today = new Date().toLocaleDateString('en-GB', {\n  timeZone: 'Asia/Colombo'\n});\n\nconst rows = jobs.map((job, index) => `\n  <tr>\n    <td>${index + 1}</td>\n    <td>${escapeHtml(job['Job Title'] || job.jobTitle)}</td>\n    <td>${escapeHtml(job.Company || job.company)}</td>\n    <td>${escapeHtml(job.Location || job.location || 'Not specified')}</td>\n    <td><a href=\"${escapeHtml(job['Job URL'] || job.jobUrl || '')}\">View Job</a></td>\n  </tr>\n`).join('');\n\nconst html = `\n  <h2>JobHunter AI – Daily Job Report</h2>\n  <p>Date: ${today}</p>\n  <h3>${jobs.length} Jobs Collected</h3>\n  <table border=\"1\" cellpadding=\"8\" cellspacing=\"0\">\n    <thead>\n      <tr>\n        <th>No.</th>\n        <th>Job Title</th>\n        <th>Company</th>\n        <th>Location</th>\n        <th>Job Link</th>\n      </tr>\n    </thead>\n    <tbody>${rows}</tbody>\n  </table>\n  <p>Review each vacancy before applying.</p>\n  <p>Generated by JobHunter AI.</p>\n`;\n\nreturn [{\n  json: {\n    emailSubject: `JobHunter AI - Daily Job Report - ${today}`,\n    emailHtml: html,\n    totalJobs: jobs.length\n  }\n}];\n"
+      },
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1792,
+        0
+      ],
+      "id": "dc530f31-24df-4b52-a80c-54e506086026",
+      "name": "Code in JavaScript2"
+    },
+    {
+      "parameters": {
+        "sendTo": "YOUR_EMAIL_ADDRESS",
+        "subject": "={{ $json.emailSubject }}",
+        "message": "={{ $json.emailHtml }}",
+        "options": {}
+      },
+      "type": "n8n-nodes-base.gmail",
+      "typeVersion": 2.2,
+      "position": [
+        2016,
+        0
+      ],
+      "id": "321c6a8b-b7c3-4fae-82a0-eabe1699c7d0",
+      "name": "Send a message",
+      "webhookId": "312d945b-7397-4196-92d7-42d074f1197b",
+      "credentials": {
+        "gmailOAuth2": {
+          "name": "Gmail account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "jsCode": "\nconst items = $input.all();\n\n// ==========================================\n// 1. YOUR TECHNICAL SKILLS\n// ==========================================\n\nconst skills = [\n  \"javascript\",\n  \"typescript\",\n  \"php\",\n  \"react\",\n  \"reactjs\",\n  \"next.js\",\n  \"nextjs\",\n  \"node.js\",\n  \"nodejs\",\n  \"wordpress\",\n  \"elementor\",\n  \"laravel\",\n  \"python\",\n  \"java\",\n  \"sql\",\n  \"tailwind\",\n  \"tailwind css\",\n  \"bootstrap\",\n  \"express.js\",\n  \"express\",\n  \"full stack\",\n  \"frontend\",\n  \"front-end\",\n  \"backend\",\n  \"back-end\",\n  \"web development\",\n  \"html\",\n  \"css\",\n  \"jquery\",\n  \"shopify\",\n  \"wix\",\n  \"git\",\n  \"github\",\n  \"rest api\",\n  \"api development\",\n  \"mysql\",\n  \"postgresql\",\n  \"mongodb\",\n  \"figma\"\n];\n\n// ==========================================\n// 2. RELEVANT JOB ROLE KEYWORDS\n// ==========================================\n\nconst roleKeywords = [\n  \"web developer\",\n  \"web development\",\n  \"full stack developer\",\n  \"full-stack developer\",\n  \"full stack development\",\n  \"software engineer\",\n  \"software engineering\",\n  \"software developer\",\n  \"software development\",\n  \"wordpress developer\",\n  \"wordpress development\",\n  \"frontend developer\",\n  \"front end developer\",\n  \"frontend development\",\n  \"backend developer\",\n  \"back end developer\",\n  \"backend development\",\n  \"php developer\",\n  \"react developer\",\n  \"react development\",\n  \"next.js developer\",\n  \"nextjs developer\",\n  \"node.js developer\",\n  \"nodejs developer\",\n  \"application developer\",\n  \"web application developer\",\n  \"website developer\",\n  \"ui developer\",\n  \"technical developer\"\n];\n\n// ==========================================\n// 3. SENIORITY KEYWORDS\n// ==========================================\n\nconst seniorityKeywords = [\n  \"senior\",\n  \"mid-level\",\n  \"mid level\",\n  \"intermediate\",\n  \"experienced\",\n  \"lead developer\",\n  \"team lead\",\n  \"associate software engineer\",\n  \"associate developer\",\n  \"junior\",\n  \"entry level\",\n  \"entry-level\",\n  \"intern\",\n  \"internship\",\n  \"trainee\",\n  \"graduate\",\n  \"undergraduate\",\n  \"fresh graduate\"\n];\n\n// ==========================================\n// 4. PROCESS ALL JOB ITEMS\n// ==========================================\n\nreturn items.map(item => {\n\n  const job = item.json;\n\n  const title = String(job.jobTitle || \"\").toLowerCase();\n  const description = String(job.description || \"\").toLowerCase();\n\n  const text = `${title} ${description}`;\n\n  // ========================================\n  // 5. MATCH TECHNICAL SKILLS\n  // ========================================\n\n  const matchedSkills = skills.filter(skill =>\n    text.includes(skill)\n  );\n\n  // ========================================\n  // 6. MATCH JOB ROLES\n  // ========================================\n\n  const matchedRoles = roleKeywords.filter(role =>\n    text.includes(role)\n  );\n\n  // ========================================\n  // 7. MATCH SENIORITY\n  // ========================================\n\n  const seniorityMatches = seniorityKeywords.filter(keyword =>\n    text.includes(keyword)\n  );\n\n  // ========================================\n  // 8. CALCULATE JOB MATCH SCORE\n  // ========================================\n\n  let score = 0;\n\n  // Strong job title match\n  const titleRoleMatch = roleKeywords.some(role =>\n    title.includes(role)\n  );\n\n  if (titleRoleMatch) {\n    score += 35;\n  } else if (matchedRoles.length > 0) {\n    score += 15;\n  }\n\n  // Technical skill matching\n  score += Math.min(matchedSkills.length * 5, 45);\n\n  // General IT / development relevance\n  if (\n    /web|software|developer|engineer|wordpress|programming|application development/i.test(text)\n  ) {\n    score += 10;\n  }\n\n  // Remote opportunity bonus\n  if (/remote|work from home|work remotely|hybrid/i.test(text)) {\n    score += 5;\n  }\n\n  // ========================================\n  // 9. SENIORITY ADJUSTMENTS\n  // ========================================\n\n  // Reduce score for internship positions\n  if (/internship|\\bintern\\b/i.test(title)) {\n    score -= 30;\n  }\n\n  // Reduce score for trainee positions\n  else if (/trainee/i.test(title)) {\n    score -= 25;\n  }\n\n  // Reduce score for graduate positions\n  else if (/graduate|undergraduate/i.test(title)) {\n    score -= 20;\n  }\n\n  // Reduce score for entry-level positions\n  else if (/entry.level|junior/i.test(title)) {\n    score -= 10;\n  }\n\n  // ========================================\n  // 10. FINAL SCORE\n  // ========================================\n\n  score = Math.max(0, Math.min(score, 100));\n  score = Math.round(score);\n\n  // ========================================\n  // 11. MATCH CATEGORY\n  // ========================================\n\n  let matchCategory = \"Low Match\";\n\n  if (score >= 75) {\n    matchCategory = \"Excellent Match\";\n  } else if (score >= 50) {\n    matchCategory = \"Good Match\";\n  } else if (score >= 30) {\n    matchCategory = \"Possible Match\";\n  }\n\n  // ========================================\n  // 12. RELEVANCE CHECK\n  // ========================================\n\n  const isRelevant =\n    matchedRoles.length > 0 ||\n    (matchedSkills.length >= 3 &&\n      /developer|development|engineer|software|web/i.test(title));\n\n  // ========================================\n  // 13. RETURN JOB DATA\n  // ========================================\n\n  return {\n    json: {\n      ...job,\n\n      matchedSkills,\n      matchedRoles,\n      seniorityMatches,\n\n      isRelevant,\n\n      matchScore: score,\n      matchCategory\n    }\n  };\n\n});\n"
+      },
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1120,
+        0
+      ],
+      "id": "a376ff22-ae34-485e-afa3-a161d408d1fe",
+      "name": "Job Match Scoring"
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict",
+            "version": 4
+          },
+          "conditions": [
+            {
+              "id": "7ea8212c-2181-4c66-935b-872f163f8f44",
+              "leftValue": "={{ $json.isRelevant }}",
+              "rightValue": "",
+              "operator": {
+                "type": "boolean",
+                "operation": "true",
+                "singleValue": true
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "type": "n8n-nodes-base.filter",
+      "typeVersion": 2.4,
+      "position": [
+        1344,
+        0
+      ],
+      "id": "212c92a3-01de-4c37-b9fa-999cbf637382",
+      "name": "Filter"
+    }
+  ],
+  "pinData": {},
+  "connections": {
+    "Schedule Trigger": {
+      "main": [
+        [
+          {
+            "node": "RSS Read",
+            "type": "main",
+            "index": 0
+          },
+          {
+            "node": "Code in JavaScript",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Code in JavaScript": {
+      "main": [
+        []
+      ]
+    },
+    "RSS Read": {
+      "main": [
+        [
+          {
+            "node": "Code in JavaScript1",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Code in JavaScript1": {
+      "main": [
+        [
+          {
+            "node": "Filter Relevant Jobs",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Filter Relevant Jobs": {
+      "main": [
+        [
+          {
+            "node": "Remove Duplicate Jobs",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Remove Duplicate Jobs": {
+      "main": [
+        [
+          {
+            "node": "Job Match Scoring",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Append or update row in sheet": {
+      "main": [
+        [
+          {
+            "node": "Code in JavaScript2",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Code in JavaScript2": {
+      "main": [
+        [
+          {
+            "node": "Send a message",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Job Match Scoring": {
+      "main": [
+        [
+          {
+            "node": "Filter",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Filter": {
+      "main": [
+        [
+          {
+            "node": "Append or update row in sheet",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "active": true,
+  "settings": {
+    "executionOrder": "v1",
+    "binaryMode": "separate",
+    "timeSavedMode": "fixed",
+    "timezone": "Asia/Colombo",
+    "callerPolicy": "workflowsFromSameOwner",
+    "availableInMCP": false
+  },
+  "nodeGroups": [],
+  "tags": []
+}
