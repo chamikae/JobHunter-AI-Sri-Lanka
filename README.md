@@ -91,3 +91,75 @@ flowchart TD
 - Gmail – Daily Notifications (planned)
 - AI – Job Matching and Application Preparation (planned)
 
+
+
+## Installation & Configuration
+
+### Prerequisites
+
+Before running this project, make sure you have:
+
+- Windows, Linux, or macOS
+- Node.js and npm
+- n8n installed
+- A Google account
+- A Google Sheets document for job tracking
+
+### 1. Install n8n
+
+Install n8n globally using npm:
+
+```bash
+npm install -g n8n
+```
+
+### 2. Start n8n
+
+```bash
+n8n start
+```
+
+Open the n8n dashboard:
+
+http://localhost:5678
+
+### 3. Import the Workflow
+
+1. Open your n8n dashboard.
+2. Create a new workflow or open the workflow menu.
+3. Select Import from File.
+4. Choose `jobhunter-ai-workflow-public.json`.
+5. Review the imported workflow nodes.
+
+### 4. Configure Google Sheets
+
+1. Create a Google Sheets document.
+2. Set up the required job-tracking columns.
+3. Connect your Google account through n8n credentials.
+4. Select your spreadsheet and worksheet.
+5. Verify the column mappings.
+
+### 5. Configure Credentials
+
+Configure the required credentials inside n8n.
+
+- Google Sheets account
+- Gmail account (when email reporting is enabled)
+
+**Important:** Never upload API keys, passwords, OAuth tokens, or private credentials to GitHub.
+
+### 6. Test the Workflow
+
+1. Execute the workflow manually.
+2. Check job collection results.
+3. Verify duplicate detection.
+4. Review job match scores.
+5. Confirm that relevant jobs are saved to Google Sheets.
+
+## Security & Privacy
+
+- Credentials should be stored securely in n8n.
+- Do not commit private configuration files.
+- Keep personal email addresses and private spreadsheet URLs out of public repositories.
+- Follow the terms and usage policies of each job source.
+
